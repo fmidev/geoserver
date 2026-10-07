@@ -399,4 +399,21 @@ public class DimensionsRasterCapabilitiesTest extends WMSDimensionsTestSupport {
         assertXpathEvaluatesTo("elevation", "//Layer/Dimension/@name", dom);
         assertXpathEvaluatesTo("-11034.0/8848.86/0", "//Layer[Name='sf:timeranges']/Extent", dom);
     }
+
+    @Test
+    public void testBlankTimeBoundsKeepLayerAndAdvertiseReaderRange() throws Exception {
+        for (DimensionPresentation presentation : new DimensionPresentation[] {
+            DimensionPresentation.CONTINUOUS_INTERVAL, DimensionPresentation.DISCRETE_INTERVAL
+        }) {
+            setupRasterDimension(WATTEMP, ResourceInfo.TIME, presentation, 43200000d, null, null);
+            setupRasterStartAndEndValues(WATTEMP, ResourceInfo.TIME, "", "");
+            Document dom = dom(get("wms?request=getCapabilities&version=1.1.1"), false);
+            assertXpathEvaluatesTo("1", "count(//Layer[Name='sf:watertemp'])", dom);
+            String resolution = presentation == DimensionPresentation.CONTINUOUS_INTERVAL ? "PT1S" : "PT12H";
+            assertXpathEvaluatesTo(
+                    "2008-10-31T00:00:00.000Z/2008-11-01T00:00:00.000Z/" + resolution,
+                    "//Layer[Name='sf:watertemp']/Extent[@name='time']",
+                    dom);
+        }
+    }
 }
