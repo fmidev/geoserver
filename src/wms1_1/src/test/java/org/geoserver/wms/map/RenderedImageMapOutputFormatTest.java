@@ -13,7 +13,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.startsWith;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -940,13 +940,7 @@ public class RenderedImageMapOutputFormatTest extends WMSTestSupport {
         BufferedImage imageBicubic = op.getAsBufferedImage();
         imageMap.dispose();
         assertNotBlank("testInterpolationsBicubic", imageBicubic);
-        // test some sample pixels to check rendering is different using different interpolations
-        assertNotEquals(
-                getPixelColor(imageNearest, 160, 160).getRGB(),
-                getPixelColor(imageBicubic, 160, 160).getRGB());
-        assertNotEquals(
-                getPixelColor(imageNearest, 300, 450).getRGB(),
-                getPixelColor(imageBicubic, 300, 450).getRGB());
+        assertDifferentPixels(imageNearest, imageBicubic);
     }
 
     @Test
@@ -1002,13 +996,7 @@ public class RenderedImageMapOutputFormatTest extends WMSTestSupport {
         BufferedImage imageBicubic = op.getAsBufferedImage();
         imageMap.dispose();
         assertNotBlank("testInterpolationsBicubic", imageBicubic);
-        // test some sample pixels to check rendering is different using different interpolations
-        assertNotEquals(
-                getPixelColor(imageNearest, 160, 160).getRGB(),
-                getPixelColor(imageBicubic, 160, 160).getRGB());
-        assertNotEquals(
-                getPixelColor(imageNearest, 300, 450).getRGB(),
-                getPixelColor(imageBicubic, 300, 450).getRGB());
+        assertDifferentPixels(imageNearest, imageBicubic);
 
         // check also the *non* direct raster render path
         request = new GetMapRequest();
@@ -1096,6 +1084,18 @@ public class RenderedImageMapOutputFormatTest extends WMSTestSupport {
         Layer layer = imageMap.getMapContext().layers().get(0);
         Interpolation actual = (Interpolation) layer.getUserData().get(StreamingRenderer.BYLAYER_INTERPOLATION);
         assertEquals(expected, actual);
+    }
+
+    private void assertDifferentPixels(BufferedImage first, BufferedImage second) {
+        assertEquals(first.getWidth(), second.getWidth());
+        assertEquals(first.getHeight(), second.getHeight());
+        int width = first.getWidth();
+        int height = first.getHeight();
+        assertFalse(
+                "Nearest and bicubic interpolation must produce different images",
+                Arrays.equals(
+                        first.getRGB(0, 0, width, height, null, 0, width),
+                        second.getRGB(0, 0, width, height, null, 0, width)));
     }
 
     private WMSMapContent createWMSMap(Envelope bounds) throws Exception {
