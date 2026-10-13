@@ -5,13 +5,22 @@
  */
 package org.geoserver.wms.map;
 
+import java.awt.Rectangle;
 import java.awt.Transparency;
+import java.awt.color.ColorSpace;
+import java.awt.image.ColorModel;
+import java.awt.image.ComponentColorModel;
+import java.awt.image.DataBuffer;
 import java.awt.image.IndexColorModel;
+import java.awt.image.Raster;
 import java.awt.image.RenderedImage;
+import java.awt.image.WritableRaster;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.util.List;
 import java.util.function.Function;
+import org.eclipse.imagen.ImageLayout;
+import org.eclipse.imagen.PointOpImage;
 import org.eclipse.imagen.media.colorindexer.CachingColorIndexer;
 import org.eclipse.imagen.media.colorindexer.ColorIndexer;
 import org.eclipse.imagen.media.colorindexer.LRUColorIndexer;
@@ -143,6 +152,12 @@ public abstract class RenderedImageMapResponse extends AbstractMapResponse {
         final String format = request.getFormat().split(";")[0];
         // do we have to use the bitmask quantizer?
         IndexColorModel icm = mapContent.getPalette();
+        int dataType = image.getSampleModel().getDataType();
+        if (!(image.getColorModel() instanceof IndexColorModel)
+                && (icm != null || palettedFormatCheck.apply(format))
+                && (dataType == DataBuffer.TYPE_USHORT || dataType == DataBuffer.TYPE_SHORT)) {
+            image = toByteColors(image);
+        }
         if (useBitmaskQuantizer) {
             // user provided palette?
             if (icm != null) {
@@ -177,6 +192,41 @@ public abstract class RenderedImageMapResponse extends AbstractMapResponse {
         }
 
         return image;
+    }
+
+    /** Converts displayed colors to byte sRGB, without stretching local extrema or truncating high bits. */
+    private static RenderedImage toByteColors(RenderedImage image) {
+        ColorModel sourceModel = image.getColorModel();
+        boolean alpha = sourceModel.hasAlpha();
+        ColorModel byteModel = new ComponentColorModel(
+                ColorSpace.getInstance(ColorSpace.CS_sRGB),
+                alpha,
+                false,
+                alpha ? Transparency.TRANSLUCENT : Transparency.OPAQUE,
+                DataBuffer.TYPE_BYTE);
+        ImageLayout layout = new ImageLayout(image)
+                .setColorModel(byteModel)
+                .setSampleModel(byteModel.createCompatibleSampleModel(image.getTileWidth(), image.getTileHeight()));
+        return new PointOpImage(image, layout, null, true) {
+            @Override
+            protected void computeRect(Raster[] sources, WritableRaster destination, Rectangle rect) {
+                Object pixel = null;
+                int[] components = new int[alpha ? 4 : 3];
+                for (int y = rect.y; y < rect.y + rect.height; y++) {
+                    for (int x = rect.x; x < rect.x + rect.width; x++) {
+                        pixel = sources[0].getDataElements(x, y, pixel);
+                        int rgb = sourceModel.getRGB(pixel);
+                        components[0] = (rgb >>> 16) & 0xff;
+                        components[1] = (rgb >>> 8) & 0xff;
+                        components[2] = rgb & 0xff;
+                        if (alpha) {
+                            components[3] = (rgb >>> 24) & 0xff;
+                        }
+                        destination.setPixel(x, y, components);
+                    }
+                }
+            }
+        };
     }
 
     /**
